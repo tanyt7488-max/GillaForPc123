@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Gilla 3D - First Person</title>
+  <title>Gilla 3D - Mouse Physics</title>
   <style>
     body { margin: 0; overflow: hidden; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #111; color: #fff; user-select: none; }
     
@@ -41,6 +41,10 @@
       position: fixed; bottom: 20px; right: 20px; background: rgba(0,0,0,0.7); padding: 10px 15px;
       border-radius: 8px; font-family: monospace; font-size: 16px; display: none; color: #4ade80;
     }
+    #hand-hint {
+      position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      color: rgba(255,255,255,0.3); font-size: 24px; display: none; pointer-events: none;
+    }
   </style>
 </head>
 <body>
@@ -67,15 +71,16 @@
 
   <!-- Интерфейс -->
   <div id="hud">
-    <b>Управление:</b><br>
-    <span style="color:#888">Руки (отталкивание):</span><br>
-    Левая: W/S/A/D + R/F (вверх/вниз)<br>
-    Правая: I/K/J/L + O/U (вверх/вниз)<br>
-    <span style="color:#888">Тело (просто ходьба):</span> Стрелочки<br>
-    <span style="color:#888">Мышь:</span> Обзор &nbsp;|&nbsp; <b>ESC</b> - Выход
+    <b>Управление (Физика):</b><br>
+    <span style="color:#888">Зажать <b>ЛКМ</b>:</span> Тянуть левую руку<br>
+    <span style="color:#888">Зажать <b>ПКМ</b>:</span> Тянуть правую руку<br>
+    <span style="color:#888">Мышь:</span> Обзор<br>
+    <span style="color:#888">WASD:</span> Обычная ходьба<br>
+    <i>Отталкивайся руками от стен и пола!</i>
   </div>
   <div id="crosshair"></div>
   <div id="speed-indicator">Скорость: 0.0</div>
+  <div id="hand-hint">Зажмите ЛКМ или ПКМ</div>
 
   <script type="importmap">
     {
@@ -99,8 +104,7 @@
     document.body.appendChild(renderer.domElement);
 
     // Свет
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
-    scene.add(ambientLight);
+    scene.add(new THREE.AmbientLight(0xffffff, 0.6));
     const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
     dirLight.position.set(20, 40, 20);
     dirLight.castShadow = true;
@@ -118,18 +122,20 @@
       vel: new THREE.Vector3(0, 0, 0),
       radius: 0.35,
       grounded: false,
+      // Руки хранят свои позиции относительно камеры (локальные координаты)
       hands: {
-        left: { pos: new THREE.Vector3(-0.4, -0.2, -0.6), targetPos: new THREE.Vector3(-0.4, -0.2, -0.6), mesh: null, prevPos: new THREE.Vector3() },
-        right: { pos: new THREE.Vector3(0.4, -0.2, -0.6), targetPos: new THREE.Vector3(0.4, -0.2, -0.6), mesh: null, prevPos: new THREE.Vector3() }
+        left: { pos: new THREE.Vector3(-0.4, -0.3, -0.8), prevPos: new THREE.Vector3(), mesh: null },
+        right: { pos: new THREE.Vector3(0.4, -0.3, -0.8), prevPos: new THREE.Vector3(), mesh: null }
       }
     };
 
-    // Руки (видны в камере)
+    // Визуализация рук
     const handMat = new THREE.MeshStandardMaterial({ color: 0x44dd44, roughness: 0.4, emissive: 0x113311 });
-    const handGeo = new THREE.SphereGeometry(0.1, 16, 16);
+    const handGeo = new THREE.SphereGeometry(0.12, 16, 16);
     
     player.hands.left.mesh = new THREE.Mesh(handGeo, handMat);
     scene.add(player.hands.left.mesh);
+    
     player.hands.right.mesh = new THREE.Mesh(handGeo, handMat);
     scene.add(player.hands.right.mesh);
 
@@ -139,7 +145,7 @@
     function clearMap() {
       for (let i = scene.children.length - 1; i >= 0; i--) {
         const child = scene.children[i];
-        if (child !== player.hands.left.mesh && child !== player.hands.right.mesh && child !== ambientLight && child !== dirLight) {
+        if (child !== player.hands.left.mesh && child !== player.hands.right.mesh && child !== dirLight && child.type !== 'AmbientLight') {
           scene.remove(child);
         }
       }
@@ -156,8 +162,7 @@
       scene.add(mesh);
       
       if (isCollider) {
-        const box = new THREE.Box3().setFromObject(mesh);
-        colliders.push(box);
+        colliders.push(new THREE.Box3().setFromObject(mesh));
       }
       return mesh;
     }
@@ -172,55 +177,54 @@
         createBox(0, 5, 25, 50, 10, 1, 0x444466);
         createBox(-25, 5, 0, 1, 10, 50, 0x444466);
         createBox(25, 5, 0, 1, 10, 50, 0x444466);
-        
         createBox(5, 1, 5, 4, 2, 4, 0x557755);
         createBox(-5, 2, -5, 3, 4, 3, 0x775555);
         createBox(0, 3, -10, 6, 6, 2, 0x555577);
-        createBox(10, 4, -10, 2, 8, 2, 0x557777);
       },
       city: () => {
         scene.background = new THREE.Color(0x87CEEB);
         scene.fog = new THREE.Fog(0x87CEEB, 30, 100);
         createBox(0, -0.5, 0, 100, 1, 100, 0x333333);
-        
         for(let i = 0; i < 20; i++) {
           const h = 10 + Math.random() * 30;
           const w = 4 + Math.random() * 6;
           const d = 4 + Math.random() * 6;
           const x = (Math.random() - 0.5) * 80;
           const z = (Math.random() - 0.5) * 80;
-          if (Math.abs(x) < 5 && Math.abs(z) < 5) continue; // Очищаем спавн
+          if (Math.abs(x) < 5 && Math.abs(z) < 5) continue;
           createBox(x, h/2, z, w, h, d, 0x555566);
         }
-        createBox(0, 0.5, 0, 2, 1, 4, 0xff3333); // Машина
-        createBox(0, 1.5, 5, 3, 3, 3, 0xffaa00); // Ящик
       },
       jungle: () => {
         scene.background = new THREE.Color(0x2e4a2e);
         scene.fog = new THREE.Fog(0x2e4a2e, 10, 50);
         createBox(0, -0.5, 0, 60, 1, 60, 0x3e2723);
-        
         for(let i = 0; i < 25; i++) {
           const x = (Math.random() - 0.5) * 50;
           const z = (Math.random() - 0.5) * 50;
           if (Math.abs(x) < 4 && Math.abs(z) < 4) continue;
-          
-          createBox(x, 5, z, 1.5, 10, 1.5, 0x5d4037); // Ствол
-          // Крона
+          createBox(x, 5, z, 1.5, 10, 1.5, 0x5d4037);
           const leaves = new THREE.Mesh(new THREE.SphereGeometry(3, 7, 7), new THREE.MeshStandardMaterial({ color: 0x2e7d32 }));
           leaves.position.set(x, 10.5, z);
           leaves.castShadow = true;
           scene.add(leaves);
         }
-        createBox(0, 3, -5, 5, 0.5, 2, 0x5d4037); // Ветка
-        createBox(5, 5, 2, 2, 0.5, 5, 0x5d4037); // Ветка
+        createBox(0, 3, -5, 5, 0.5, 2, 0x5d4037);
+        createBox(5, 5, 2, 2, 0.5, 5, 0x5d4037);
       }
     };
 
-    // ================= УПРАВЛЕНИЕ =================
+    // ================= УПРАВЛЕНИЕ МЫШЬЮ =================
     const keys = {};
     let isPlaying = false;
     let yaw = 0, pitch = 0;
+
+    // Состояние захвата рук
+    let isLeftGrabbed = false;
+    let isRightGrabbed = false;
+
+    // Предыдущая позиция мыши для расчета дельты
+    let mouseX = 0, mouseY = 0;
 
     document.addEventListener('keydown', (e) => {
       if(!isPlaying) return;
@@ -230,27 +234,74 @@
     document.addEventListener('keyup', (e) => keys[e.code] = false);
     window.addEventListener('blur', () => { for (let k in keys) keys[k] = false; });
 
+    // Блокируем контекстное меню на ПКМ
+    document.addEventListener('contextmenu', e => e.preventDefault());
+
+    document.addEventListener('mousedown', (e) => {
+      if (!isPlaying) return;
+      if (e.button === 0) isLeftGrabbed = true;  // ЛКМ
+      if (e.button === 2) isRightGrabbed = true; // ПКМ
+    });
+
+    document.addEventListener('mouseup', (e) => {
+      if (e.button === 0) isLeftGrabbed = false;
+      if (e.button === 2) isRightGrabbed = false;
+    });
+
     document.addEventListener('mousemove', e => {
-      if (document.pointerLockElement) {
+      if (!document.pointerLockElement) return;
+
+      // 1. Если мышь просто двигают без зажатых кнопок — вращаем камеру
+      if (!isLeftGrabbed && !isRightGrabbed) {
         yaw -= e.movementX * 0.002;
         pitch -= e.movementY * 0.002;
         pitch = Math.max(-Math.PI/2.2, Math.min(Math.PI/2.2, pitch));
+        return;
+      }
+
+      // 2. Если зажата ЛКМ или ПКМ — двигаем руки
+      const dx = e.movementX * 0.005;
+      const dy = e.movementY * 0.005;
+
+      if (isLeftGrabbed) {
+        // Двигаем левую руку (инвертируем X для ощущения "захвата")
+        player.hands.left.pos.x -= dx;
+        player.hands.left.pos.y += dy;
+        // Ограничиваем движение руки
+        player.hands.left.pos.x = Math.max(-1.2, Math.min(-0.1, player.hands.left.pos.x));
+        player.hands.left.pos.y = Math.max(-0.8, Math.min(0.5, player.hands.left.pos.y));
+      }
+
+      if (isRightGrabbed) {
+        // Двигаем правую руку
+        player.hands.right.pos.x -= dx;
+        player.hands.right.pos.y += dy;
+        player.hands.right.pos.x = Math.max(0.1, Math.min(1.2, player.hands.right.pos.x));
+        player.hands.right.pos.y = Math.max(-0.8, Math.min(0.5, player.hands.right.pos.y));
       }
     });
 
     // ================= ФИЗИКА =================
     const GRAVITY = -22;
-    const DRAG = 0.88;
-    const PROPULSION_FORCE = 4.5;
-    const BODY_SPEED = 6.0; // Скорость обычной ходьбы
+    const DRAG = 0.92;
+    const PROPULSION_FORCE = 15.0; // Сила отталкивания
+    const BODY_SPEED = 6.0;
 
-    function checkHandCollision(pos) {
-      if (pos.y <= 0.1) return { hit: true, normal: new THREE.Vector3(0, 1, 0) };
+    // Вспомогательная функция: перевод локальных координат руки в мировые
+    function getHandWorldPos(handLocalPos) {
+      const worldPos = handLocalPos.clone();
+      const euler = new THREE.Euler(pitch, yaw, 0, 'YXZ');
+      worldPos.applyEuler(euler);
+      return worldPos.add(player.pos).add(new THREE.Vector3(0, 0.5, 0)); // + высота глаз
+    }
+
+    function checkHandCollision(worldPos) {
+      if (worldPos.y <= 0.05) return { hit: true, normal: new THREE.Vector3(0, 1, 0) };
       for (const box of colliders) {
-        if (box.containsPoint(pos)) {
+        if (box.containsPoint(worldPos)) {
           const center = box.getCenter(new THREE.Vector3());
           const size = box.getSize(new THREE.Vector3());
-          const dx = pos.x - center.x, dy = pos.y - center.y, dz = pos.z - center.z;
+          const dx = worldPos.x - center.x, dy = worldPos.y - center.y, dz = worldPos.z - center.z;
           const nx = dx / (size.x / 2), ny = dy / (size.y / 2), nz = dz / (size.z / 2);
           const absN = [Math.abs(nx), Math.abs(ny), Math.abs(nz)];
           const maxIdx = absN.indexOf(Math.max(...absN));
@@ -280,19 +331,16 @@
       
       player.pos.set(0, 2, 0);
       player.vel.set(0, 0, 0);
-      
-      // Сброс рук
-      player.hands.left.pos.set(-0.4, -0.2, -0.6);
-      player.hands.left.targetPos.set(-0.4, -0.2, -0.6);
-      player.hands.right.pos.set(0.4, -0.2, -0.6);
-      player.hands.right.targetPos.set(0.4, -0.2, -0.6);
-      
+      player.hands.left.pos.set(-0.4, -0.3, -0.8);
+      player.hands.right.pos.set(0.4, -0.3, -0.8);
       yaw = 0; pitch = 0;
 
       document.getElementById('menu').style.display = 'none';
       document.getElementById('hud').style.display = 'block';
       document.getElementById('crosshair').style.display = 'block';
       document.getElementById('speed-indicator').style.display = 'block';
+      document.getElementById('hand-hint').style.display = 'block';
+      setTimeout(() => document.getElementById('hand-hint').style.display = 'none', 3000);
       
       isPlaying = true;
       renderer.domElement.requestPointerLock();
@@ -300,97 +348,61 @@
 
     // ================= АНИМАЦИЯ =================
     const clock = new THREE.Clock();
-    
-    // Настройки рук
-    const handSpeed = 6.0;
-    const handReturnSpeed = 8.0; // Скорость возврата рук в исходное положение
-    const handLimits = { x: 1.0, y: 0.8, zMin: -1.5, zMax: 0.2 };
 
     function animate() {
       requestAnimationFrame(animate);
       const dt = Math.min(clock.getDelta(), 0.05);
 
       if (isPlaying) {
-        // --- 1. Управление телом (Стрелочки) ---
-        const bodyMove = new THREE.Vector3();
-        if (keys['ArrowUp']) bodyMove.z -= 1;
-        if (keys['ArrowDown']) bodyMove.z += 1;
-        if (keys['ArrowLeft']) bodyMove.x -= 1;
-        if (keys['ArrowRight']) bodyMove.x += 1;
+        // --- 1. Обычная ходьба (WASD) ---
+        const moveVec = new THREE.Vector3();
+        if (keys['KeyW'] || keys['ArrowUp']) moveVec.z -= 1;
+        if (keys['KeyS'] || keys['ArrowDown']) moveVec.z += 1;
+        if (keys['KeyA'] || keys['ArrowLeft']) moveVec.x -= 1;
+        if (keys['KeyD'] || keys['ArrowRight']) moveVec.x += 1;
         
-        if (bodyMove.lengthSq() > 0) {
-          bodyMove.normalize().multiplyScalar(BODY_SPEED * dt);
-          bodyMove.applyAxisAngle(new THREE.Vector3(0,1,0), yaw);
-          player.pos.add(bodyMove);
+        if (moveVec.lengthSq() > 0) {
+          moveVec.normalize().multiplyScalar(BODY_SPEED * dt);
+          moveVec.applyAxisAngle(new THREE.Vector3(0,1,0), yaw);
+          player.pos.add(moveVec);
         }
 
-        // --- 2. Управление руками (WASD + IJKL) ---
-        const leftInput = new THREE.Vector3();
-        const rightInput = new THREE.Vector3();
+        // --- 2. Физика рук и отталкивание ---
+        const updateHandPhysics = (hand, isLeft) => {
+          hand.prevPos.copy(hand.pos);
 
-        if (keys['KeyW']) leftInput.z -= 1;
-        if (keys['KeyS']) leftInput.z += 1;
-        if (keys['KeyA']) leftInput.x -= 1;
-        if (keys['KeyD']) leftInput.x += 1;
-        if (keys['KeyR']) leftInput.y += 1;
-        if (keys['KeyF']) leftInput.y -= 1;
-
-        if (keys['KeyI']) rightInput.z -= 1;
-        if (keys['KeyK']) rightInput.z += 1;
-        if (keys['KeyJ']) rightInput.x -= 1;
-        if (keys['KeyL']) rightInput.x += 1;
-        if (keys['KeyO']) rightInput.y += 1;
-        if (keys['KeyU']) rightInput.y -= 1;
-
-        // Функция обновления руки
-        const updateHand = (hand, input, isLeft) => {
-          const baseX = isLeft ? -0.4 : 0.4;
-          
-          if (input.lengthSq() > 0) {
-            // Если нажаты клавиши, двигаем цель
-            input.normalize().multiplyScalar(handSpeed * dt);
-            // Вращаем ввод по направлению взгляда (по горизонтали)
-            input.applyAxisAngle(new THREE.Vector3(0,1,0), yaw);
-            
-            hand.targetPos.add(input);
-            
-            // Ограничиваем движение руки
-            hand.targetPos.x = Math.max(baseX - handLimits.x, Math.min(baseX + handLimits.x, hand.targetPos.x));
-            hand.targetPos.y = Math.max(-1, Math.min(handLimits.y, hand.targetPos.y));
-            hand.targetPos.z = Math.max(handLimits.zMin, Math.min(handLimits.zMax, hand.targetPos.z));
-          } else {
-            // Плавный возврат в исходное положение, если клавиши отпущены
-            const basePos = new THREE.Vector3(baseX, -0.2, -0.6);
-            hand.targetPos.lerp(basePos, handReturnSpeed * dt);
+          // Плавный возврат руки в исходное положение, если она не зажата
+          if ((isLeft && !isLeftGrabbed) || (!isLeft && !isRightGrabbed)) {
+            const basePos = new THREE.Vector3(isLeft ? -0.4 : 0.4, -0.3, -0.8);
+            hand.pos.lerp(basePos, 10 * dt);
           }
 
-          // Интерполяция текущей позиции к целевой
-          hand.prevPos.copy(hand.pos);
-          hand.pos.lerp(hand.targetPos, 15 * dt);
-
           // Проверка коллизии руки
-          const handWorldPos = hand.pos.clone().add(player.pos);
-          const col = checkHandCollision(handWorldPos);
-          
+          const worldPos = getHandWorldPos(hand.pos);
+          const col = checkHandCollision(worldPos);
+
           if (col.hit) {
-            // Отталкивание
-            const movement = new THREE.Vector3().subVectors(hand.pos, hand.prevPos);
-            const pushDot = movement.dot(col.normal);
+            // Вычисляем скорость движения руки в мире
+            const prevWorldPos = getHandWorldPos(hand.prevPos);
+            const handVelocity = new THREE.Vector3().subVectors(worldPos, prevWorldPos).divideScalar(dt);
             
-            // Если рука движется В поверхность
+            // Проекция скорости руки на нормаль поверхности
+            const pushDot = handVelocity.dot(col.normal);
+
+            // Если рука давит на поверхность (отрицательная проекция)
             if (pushDot < 0) {
-              const impulse = col.normal.clone().multiplyScalar(-pushDot * PROPULSION_FORCE);
+              // Импульс телу (в противоположную сторону)
+              const impulse = col.normal.clone().multiplyScalar(-pushDot * PROPULSION_FORCE * dt);
               player.vel.add(impulse);
             }
-            
-            // Останавливаем руку перед поверхностью
+
+            // Возвращаем руку в предыдущую позицию (не даем пройти сквозь стену)
             hand.pos.copy(hand.prevPos);
-            hand.targetPos.copy(hand.prevPos);
           }
         };
 
-        updateHand(player.hands.left, leftInput, true);
-        updateHand(player.hands.right, rightInput, false);
+        updateHandPhysics(player.hands.left, true);
+        updateHandPhysics(player.hands.right, false);
 
         // --- 3. Физика тела ---
         player.vel.y += GRAVITY * dt;
@@ -421,19 +433,17 @@
 
         // --- 4. Камера и руки (Вид от первого лица) ---
         camera.position.copy(player.pos);
-        camera.position.y += 0.5; // Высота глаз
+        camera.position.y += 0.5;
         camera.rotation.order = 'YXZ';
         camera.rotation.y = yaw;
         camera.rotation.x = pitch;
 
-        // Привязываем меши рук к камере, чтобы они были видны от первого лица
-        player.hands.left.mesh.position.copy(player.hands.left.pos);
-        player.hands.left.mesh.position.applyEuler(camera.rotation);
-        player.hands.left.mesh.position.add(camera.position);
+        // Обновляем меши рук (переводим локальные координаты в мировые)
+        const leftWorld = getHandWorldPos(player.hands.left.pos);
+        player.hands.left.mesh.position.copy(leftWorld);
         
-        player.hands.right.mesh.position.copy(player.hands.right.pos);
-        player.hands.right.mesh.position.applyEuler(camera.rotation);
-        player.hands.right.mesh.position.add(camera.position);
+        const rightWorld = getHandWorldPos(player.hands.right.pos);
+        player.hands.right.mesh.position.copy(rightWorld);
 
         // Индикатор скорости
         const speed = player.vel.length();
