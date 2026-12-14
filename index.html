@@ -3,473 +3,301 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Gilla 3D - Mouse Physics</title>
+  <title>Trolling-meter</title>
   <style>
-    body { margin: 0; overflow: hidden; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #111; color: #fff; user-select: none; }
-    
-    /* --- МЕНЮ --- */
-    #menu {
-      position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-      background: linear-gradient(135deg, #1a1a2e, #16213e);
-      display: flex; flex-direction: column; justify-content: center; align-items: center;
-      z-index: 100; transition: opacity 0.3s;
+    body {
+      margin: 0; min-height: 100vh; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 16px;
+      background: #0f1220; color: #e8e8f0;
+      font-family: 'Segoe UI', Tahoma, sans-serif;
     }
-    #menu h1 { font-size: 4rem; margin-bottom: 10px; color: #4ade80; text-shadow: 0 0 20px rgba(74, 222, 128, 0.5); }
-    #menu p { color: #aaa; margin-bottom: 40px; }
-    .maps-container { display: flex; gap: 20px; }
-    .map-btn {
-      width: 220px; height: 250px; background: #222; border: 2px solid #444; border-radius: 10px;
-      cursor: pointer; transition: all 0.3s; display: flex; flex-direction: column; align-items: center; justify-content: center;
-      overflow: hidden; position: relative;
+    h1 {
+      font-size: 1.5rem; font-weight: 800; margin: 0;
+      color: #ff6b9d; letter-spacing: 1px;
+      text-shadow: 0 0 20px rgba(255,107,157,.5);
     }
-    .map-btn:hover { border-color: #4ade80; transform: translateY(-5px); box-shadow: 0 10px 20px rgba(0,0,0,0.5); }
-    .map-btn h2 { margin: 0; z-index: 2; }
-    .map-btn span { color: #888; font-size: 0.9rem; z-index: 2; margin-top: 5px; text-align: center; padding: 0 10px;}
-    
-    /* --- HUD --- */
-    #hud {
-      position: fixed; bottom: 20px; left: 20px; background: rgba(0,0,0,0.7); padding: 15px 20px;
-      border-radius: 8px; border-left: 4px solid #4ade80; pointer-events: none; display: none; font-size: 13px; line-height: 1.6;
-      backdrop-filter: blur(5px);
+    .grid {
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px;
+      width: 90%; max-width: 520px;
     }
-    #hud b { color: #4ade80; }
-    #crosshair {
-      position: fixed; top: 50%; left: 50%; width: 8px; height: 8px; border: 2px solid rgba(255,255,255,0.7);
-      border-radius: 50%; transform: translate(-50%, -50%); display: none; pointer-events: none;
+    .card {
+      background: #1a1e30; border: 1px solid #2a3050; border-radius: 14px;
+      padding: 14px 16px; text-align: center;
     }
-    #speed-indicator {
-      position: fixed; bottom: 20px; right: 20px; background: rgba(0,0,0,0.7); padding: 10px 15px;
-      border-radius: 8px; font-family: monospace; font-size: 16px; display: none; color: #4ade80;
+    .card .label { font-size: .8rem; color: #888; margin-bottom: 6px; }
+    .card .value { font-size: 2.2rem; font-weight: 800; line-height: 1; }
+    .words .value { color: #4ade80; text-shadow: 0 0 20px rgba(74,222,128,.4); }
+    .wps .value { color: #60a5fa; text-shadow: 0 0 20px rgba(96,165,250,.4); }
+    .streak .value { color: #fbbf24; text-shadow: 0 0 20px rgba(251,191,36,.4); }
+    .total .value { color: #c084fc; text-shadow: 0 0 20px rgba(192,132,252,.4); }
+    .status { font-size: .9rem; color: #888; min-height: 1.2em; text-align: center; }
+    button {
+      padding: 12px 28px; font-size: 1rem; border: none; border-radius: 10px;
+      background: #4ade80; color: #0f1220; font-weight: 700; cursor: pointer;
+      transition: .2s;
     }
-    #hand-hint {
-      position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
-      color: rgba(255,255,255,0.3); font-size: 24px; display: none; pointer-events: none;
+    button:hover { background: #6ee7a0; }
+    button:disabled { background: #333; color: #777; cursor: not-allowed; }
+    .row { display: flex; gap: 10px; }
+    .reset { background: #555; color: #fff; }
+    .reset:hover { background: #666; }
+    #transcript {
+      max-width: 600px; width: 90%; min-height: 50px; padding: 12px;
+      background: #1a1e30; border-radius: 10px; font-size: .9rem;
+      color: #c8d0e0; line-height: 1.5; word-break: break-word;
+      border: 1px solid #2a3050;
+    }
+    .noise-log {
+      max-width: 600px; width: 90%; font-size: .8rem; color: #666;
+      min-height: 1.2em; text-align: center;
     }
   </style>
 </head>
 <body>
+  <h1>🎤 Trolling-meter</h1>
 
-  <!-- Меню выбора карт -->
-  <div id="menu">
-    <h1>GILLA 3D</h1>
-    <p>Выберите локацию</p>
-    <div class="maps-container">
-      <div class="map-btn" onclick="startGame('arena')">
-        <h2>Арена</h2>
-        <span>Классическая карта для тренировки<br>отталкиваний</span>
-      </div>
-      <div class="map-btn" onclick="startGame('city')">
-        <h2>Город</h2>
-        <span>Высотные здания и узкие<br>переулки</span>
-      </div>
-      <div class="map-btn" onclick="startGame('jungle')">
-        <h2>Джунгли</h2>
-        <span>Деревья, ветки и<br>много зелени</span>
-      </div>
+  <div class="grid">
+    <div class="card words">
+      <div class="label">Слов сказано (только речь)</div>
+      <div class="value" id="wordsVal">0</div>
+    </div>
+    <div class="card wps">
+      <div class="label">Слов в секунду</div>
+      <div class="value" id="wpsVal">0.00</div>
+    </div>
+    <div class="card streak">
+      <div class="label">Говоришь непрерывно, сек</div>
+      <div class="value" id="streakVal">0.0</div>
+    </div>
+    <div class="card total">
+      <div class="label">Всего секунд речи</div>
+      <div class="value" id="totalVal">0.0</div>
     </div>
   </div>
 
-  <!-- Интерфейс -->
-  <div id="hud">
-    <b>Управление (Физика):</b><br>
-    <span style="color:#888">Зажать <b>ЛКМ</b>:</span> Тянуть левую руку<br>
-    <span style="color:#888">Зажать <b>ПКМ</b>:</span> Тянуть правую руку<br>
-    <span style="color:#888">Мышь:</span> Обзор<br>
-    <span style="color:#888">WASD:</span> Обычная ходьба<br>
-    <i>Отталкивайся руками от стен и пола!</i>
+  <div class="status" id="status">Нажми «Старт» и разреши доступ к микрофону</div>
+  <div class="noise-log" id="noiseLog"></div>
+
+  <div class="row">
+    <button id="startBtn">Старт</button>
+    <button id="resetBtn" class="reset">Сброс</button>
   </div>
-  <div id="crosshair"></div>
-  <div id="speed-indicator">Скорость: 0.0</div>
-  <div id="hand-hint">Зажмите ЛКМ или ПКМ</div>
 
-  <script type="importmap">
-    {
-      "imports": {
-        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
-      }
+  <div id="transcript"></div>
+
+  <script>
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const wordsVal = document.getElementById('wordsVal');
+    const wpsVal = document.getElementById('wpsVal');
+    const streakVal = document.getElementById('streakVal');
+    const totalVal = document.getElementById('totalVal');
+    const statusEl = document.getElementById('status');
+    const transcriptEl = document.getElementById('transcript');
+    const noiseLogEl = document.getElementById('noiseLog');
+    const startBtn = document.getElementById('startBtn');
+    const resetBtn = document.getElementById('resetBtn');
+
+    if (!SpeechRecognition) {
+      statusEl.textContent = '❌ Браузер не поддерживает Web Speech API. Используй Chrome/Edge.';
+      startBtn.disabled = true;
     }
-  </script>
 
-  <script type="module">
-    import * as THREE from 'three';
+    // ===== ФИЛЬТРЫ ЧЕСТНОСТИ =====
+    // Неречевые вокализации (не слова)
+    const FILLER_WORDS = new Set([
+      'э','ээ','эээ','ээээ','а','аа','ааа','аааа','о','оо','ооо',
+      'у','уу','ууу','ы','ыы','ыыы','и','ии','иии','мм','ммм','мммм',
+      'хм','хмм','хммм','ох','ах','ух','эх','ой','ай','эй','ага','угу',
+      'uh','um','umm','hmm','hm','ah','oh','er','erm','eh','ehh','mm'
+    ]);
 
-    // ================= СЦЕНА =================
-    const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 100);
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    document.body.appendChild(renderer.domElement);
+    // Служебные шумовые токены, которые может выдавать распознаватель
+    const NOISE_TOKENS = /\[(шум|смех|музыка|тишина|неразборчиво|noise|laughter|music|silence|inaudible)\]|♪|\.\.\.|…/gi;
 
-    // Свет
-    scene.add(new THREE.AmbientLight(0xffffff, 0.6));
-    const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
-    dirLight.position.set(20, 40, 20);
-    dirLight.castShadow = true;
-    dirLight.shadow.mapSize.width = 2048;
-    dirLight.shadow.mapSize.height = 2048;
-    dirLight.shadow.camera.left = -30;
-    dirLight.shadow.camera.right = 30;
-    dirLight.shadow.camera.top = 30;
-    dirLight.shadow.camera.bottom = -30;
-    scene.add(dirLight);
+    // Разрешённые символы слова: буквы (кириллица/латиница) и цифры
+    const WORD_CHARS = /^[A-Za-zА-Яа-яЁё0-9]+$/;
 
-    // ================= ИГРОК =================
-    const player = {
-      pos: new THREE.Vector3(0, 1, 0),
-      vel: new THREE.Vector3(0, 0, 0),
-      radius: 0.35,
-      grounded: false,
-      // Руки хранят свои позиции относительно камеры (локальные координаты)
-      hands: {
-        left: { pos: new THREE.Vector3(-0.4, -0.3, -0.8), prevPos: new THREE.Vector3(), mesh: null },
-        right: { pos: new THREE.Vector3(0.4, -0.3, -0.8), prevPos: new THREE.Vector3(), mesh: null }
-      }
-    };
+    function isRealWord(token) {
+      if (!token) return false;
+      const lower = token.toLowerCase();
 
-    // Визуализация рук
-    const handMat = new THREE.MeshStandardMaterial({ color: 0x44dd44, roughness: 0.4, emissive: 0x113311 });
-    const handGeo = new THREE.SphereGeometry(0.12, 16, 16);
-    
-    player.hands.left.mesh = new THREE.Mesh(handGeo, handMat);
-    scene.add(player.hands.left.mesh);
-    
-    player.hands.right.mesh = new THREE.Mesh(handGeo, handMat);
-    scene.add(player.hands.right.mesh);
+      // Убираем пунктуацию по краям
+      const clean = lower.replace(/^[^A-Za-zА-Яа-яЁё0-9]+|[^A-Za-zА-Яа-яЁё0-9]+$/g, '');
+      if (!clean) return false;
 
-    // ================= ФИЗИКА И КАРТА =================
-    let colliders = [];
+      // Только буквы/цифры
+      if (!WORD_CHARS.test(clean)) return false;
 
-    function clearMap() {
-      for (let i = scene.children.length - 1; i >= 0; i--) {
-        const child = scene.children[i];
-        if (child !== player.hands.left.mesh && child !== player.hands.right.mesh && child !== dirLight && child.type !== 'AmbientLight') {
-          scene.remove(child);
+      // Минимум 2 символа
+      if (clean.length < 2) return false;
+
+      // Стоп-слова (филлеры)
+      if (FILLER_WORDS.has(clean)) return false;
+
+      // Одиночные повторяющиеся буквы (ааааа, эээээ)
+      if (/^(.)\1{2,}$/.test(clean)) return false;
+
+      return true;
+    }
+
+    function extractRealWords(text) {
+      if (!text) return [];
+      // Удаляем шумовые токены
+      const cleaned = text.replace(NOISE_TOKENS, ' ');
+      // Разбиваем на токены
+      const tokens = cleaned.trim().split(/\s+/).filter(Boolean);
+      // Фильтруем
+      return tokens.filter(isRealWord);
+    }
+
+    // ===== СОСТОЯНИЕ =====
+    let recognition = null;
+    let running = false;
+
+    let totalWords = 0;
+    let totalSpeakingTime = 0;
+    let streakTime = 0;
+    let lastSpeechTs = 0;
+    let speechStartTs = 0;
+    let finalText = '';
+
+    const PAUSE_THRESHOLD = 1.2; // сек паузы → сброс streak
+
+    function updateUI() {
+      wordsVal.textContent = totalWords;
+      wpsVal.textContent = totalSpeakingTime > 0
+        ? (totalWords / totalSpeakingTime).toFixed(2)
+        : '0.00';
+      streakVal.textContent = streakTime.toFixed(1);
+      totalVal.textContent = totalSpeakingTime.toFixed(1);
+    }
+
+    let tickTimer = null;
+    function startTicker() {
+      if (tickTimer) return;
+      tickTimer = setInterval(() => {
+        if (!running) return;
+        const now = performance.now() / 1000;
+
+        if (lastSpeechTs > 0 && (now - lastSpeechTs) < PAUSE_THRESHOLD) {
+          if (speechStartTs === 0) speechStartTs = lastSpeechTs;
+          streakTime = now - speechStartTs;
+          totalSpeakingTime += 0.1;
+        } else if (lastSpeechTs > 0 && (now - lastSpeechTs) >= PAUSE_THRESHOLD) {
+          streakTime = 0;
+          speechStartTs = 0;
         }
-      }
-      colliders = [];
+        updateUI();
+      }, 100);
     }
 
-    function createBox(x, y, z, w, h, d, color, isCollider = true) {
-      const geo = new THREE.BoxGeometry(w, h, d);
-      const mat = new THREE.MeshStandardMaterial({ color: color, roughness: 0.8 });
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.position.set(x, y, z);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      scene.add(mesh);
-      
-      if (isCollider) {
-        colliders.push(new THREE.Box3().setFromObject(mesh));
-      }
-      return mesh;
-    }
+    function start() {
+      if (!SpeechRecognition || running) return;
 
-    // --- Генераторы карт ---
-    const maps = {
-      arena: () => {
-        scene.background = new THREE.Color(0x1a1a2e);
-        scene.fog = new THREE.Fog(0x1a1a2e, 20, 60);
-        createBox(0, -0.5, 0, 50, 1, 50, 0x2a2a3a);
-        createBox(0, 5, -25, 50, 10, 1, 0x444466);
-        createBox(0, 5, 25, 50, 10, 1, 0x444466);
-        createBox(-25, 5, 0, 1, 10, 50, 0x444466);
-        createBox(25, 5, 0, 1, 10, 50, 0x444466);
-        createBox(5, 1, 5, 4, 2, 4, 0x557755);
-        createBox(-5, 2, -5, 3, 4, 3, 0x775555);
-        createBox(0, 3, -10, 6, 6, 2, 0x555577);
-      },
-      city: () => {
-        scene.background = new THREE.Color(0x87CEEB);
-        scene.fog = new THREE.Fog(0x87CEEB, 30, 100);
-        createBox(0, -0.5, 0, 100, 1, 100, 0x333333);
-        for(let i = 0; i < 20; i++) {
-          const h = 10 + Math.random() * 30;
-          const w = 4 + Math.random() * 6;
-          const d = 4 + Math.random() * 6;
-          const x = (Math.random() - 0.5) * 80;
-          const z = (Math.random() - 0.5) * 80;
-          if (Math.abs(x) < 5 && Math.abs(z) < 5) continue;
-          createBox(x, h/2, z, w, h, d, 0x555566);
-        }
-      },
-      jungle: () => {
-        scene.background = new THREE.Color(0x2e4a2e);
-        scene.fog = new THREE.Fog(0x2e4a2e, 10, 50);
-        createBox(0, -0.5, 0, 60, 1, 60, 0x3e2723);
-        for(let i = 0; i < 25; i++) {
-          const x = (Math.random() - 0.5) * 50;
-          const z = (Math.random() - 0.5) * 50;
-          if (Math.abs(x) < 4 && Math.abs(z) < 4) continue;
-          createBox(x, 5, z, 1.5, 10, 1.5, 0x5d4037);
-          const leaves = new THREE.Mesh(new THREE.SphereGeometry(3, 7, 7), new THREE.MeshStandardMaterial({ color: 0x2e7d32 }));
-          leaves.position.set(x, 10.5, z);
-          leaves.castShadow = true;
-          scene.add(leaves);
-        }
-        createBox(0, 3, -5, 5, 0.5, 2, 0x5d4037);
-        createBox(5, 5, 2, 2, 0.5, 5, 0x5d4037);
-      }
-    };
+      recognition = new SpeechRecognition();
+      recognition.lang = 'ru-RU';
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.maxAlternatives = 1;
 
-    // ================= УПРАВЛЕНИЕ МЫШЬЮ =================
-    const keys = {};
-    let isPlaying = false;
-    let yaw = 0, pitch = 0;
+      recognition.onstart = () => {
+        running = true;
+        startBtn.disabled = true;
+        startBtn.textContent = 'Слушаю...';
+        statusEl.textContent = '🎙️ Говори... (звуки и «э-э» не считаются)';
+        startTicker();
+      };
 
-    // Состояние захвата рук
-    let isLeftGrabbed = false;
-    let isRightGrabbed = false;
+      recognition.onresult = (event) => {
+        const now = performance.now() / 1000;
+        let interim = '';
 
-    // Предыдущая позиция мыши для расчета дельты
-    let mouseX = 0, mouseY = 0;
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const res = event.results[i];
+          const text = res[0].transcript.trim();
 
-    document.addEventListener('keydown', (e) => {
-      if(!isPlaying) return;
-      if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)) e.preventDefault();
-      keys[e.code] = true;
-    });
-    document.addEventListener('keyup', (e) => keys[e.code] = false);
-    window.addEventListener('blur', () => { for (let k in keys) keys[k] = false; });
-
-    // Блокируем контекстное меню на ПКМ
-    document.addEventListener('contextmenu', e => e.preventDefault());
-
-    document.addEventListener('mousedown', (e) => {
-      if (!isPlaying) return;
-      if (e.button === 0) isLeftGrabbed = true;  // ЛКМ
-      if (e.button === 2) isRightGrabbed = true; // ПКМ
-    });
-
-    document.addEventListener('mouseup', (e) => {
-      if (e.button === 0) isLeftGrabbed = false;
-      if (e.button === 2) isRightGrabbed = false;
-    });
-
-    document.addEventListener('mousemove', e => {
-      if (!document.pointerLockElement) return;
-
-      // 1. Если мышь просто двигают без зажатых кнопок — вращаем камеру
-      if (!isLeftGrabbed && !isRightGrabbed) {
-        yaw -= e.movementX * 0.002;
-        pitch -= e.movementY * 0.002;
-        pitch = Math.max(-Math.PI/2.2, Math.min(Math.PI/2.2, pitch));
-        return;
-      }
-
-      // 2. Если зажата ЛКМ или ПКМ — двигаем руки
-      const dx = e.movementX * 0.005;
-      const dy = e.movementY * 0.005;
-
-      if (isLeftGrabbed) {
-        // Двигаем левую руку (инвертируем X для ощущения "захвата")
-        player.hands.left.pos.x -= dx;
-        player.hands.left.pos.y += dy;
-        // Ограничиваем движение руки
-        player.hands.left.pos.x = Math.max(-1.2, Math.min(-0.1, player.hands.left.pos.x));
-        player.hands.left.pos.y = Math.max(-0.8, Math.min(0.5, player.hands.left.pos.y));
-      }
-
-      if (isRightGrabbed) {
-        // Двигаем правую руку
-        player.hands.right.pos.x -= dx;
-        player.hands.right.pos.y += dy;
-        player.hands.right.pos.x = Math.max(0.1, Math.min(1.2, player.hands.right.pos.x));
-        player.hands.right.pos.y = Math.max(-0.8, Math.min(0.5, player.hands.right.pos.y));
-      }
-    });
-
-    // ================= ФИЗИКА =================
-    const GRAVITY = -22;
-    const DRAG = 0.92;
-    const PROPULSION_FORCE = 15.0; // Сила отталкивания
-    const BODY_SPEED = 6.0;
-
-    // Вспомогательная функция: перевод локальных координат руки в мировые
-    function getHandWorldPos(handLocalPos) {
-      const worldPos = handLocalPos.clone();
-      const euler = new THREE.Euler(pitch, yaw, 0, 'YXZ');
-      worldPos.applyEuler(euler);
-      return worldPos.add(player.pos).add(new THREE.Vector3(0, 0.5, 0)); // + высота глаз
-    }
-
-    function checkHandCollision(worldPos) {
-      if (worldPos.y <= 0.05) return { hit: true, normal: new THREE.Vector3(0, 1, 0) };
-      for (const box of colliders) {
-        if (box.containsPoint(worldPos)) {
-          const center = box.getCenter(new THREE.Vector3());
-          const size = box.getSize(new THREE.Vector3());
-          const dx = worldPos.x - center.x, dy = worldPos.y - center.y, dz = worldPos.z - center.z;
-          const nx = dx / (size.x / 2), ny = dy / (size.y / 2), nz = dz / (size.z / 2);
-          const absN = [Math.abs(nx), Math.abs(ny), Math.abs(nz)];
-          const maxIdx = absN.indexOf(Math.max(...absN));
-          const normal = new THREE.Vector3();
-          if (maxIdx === 0) normal.set(Math.sign(dx), 0, 0);
-          else if (maxIdx === 1) normal.set(0, Math.sign(dy), 0);
-          else normal.set(0, 0, Math.sign(dz));
-          return { hit: true, normal };
-        }
-      }
-      return { hit: false, normal: new THREE.Vector3() };
-    }
-
-    function checkBodyCollision(pos) {
-      if (pos.y - player.radius < 0) return { hit: true, normal: new THREE.Vector3(0, 1, 0) };
-      for (const box of colliders) {
-        const expandedBox = box.clone().expandByScalar(player.radius);
-        if (expandedBox.containsPoint(pos)) return { hit: true, normal: new THREE.Vector3(0, 1, 0) };
-      }
-      return { hit: false, normal: new THREE.Vector3() };
-    }
-
-    // ================= ЗАПУСК ИГРЫ =================
-    window.startGame = (mapName) => {
-      clearMap();
-      maps[mapName]();
-      
-      player.pos.set(0, 2, 0);
-      player.vel.set(0, 0, 0);
-      player.hands.left.pos.set(-0.4, -0.3, -0.8);
-      player.hands.right.pos.set(0.4, -0.3, -0.8);
-      yaw = 0; pitch = 0;
-
-      document.getElementById('menu').style.display = 'none';
-      document.getElementById('hud').style.display = 'block';
-      document.getElementById('crosshair').style.display = 'block';
-      document.getElementById('speed-indicator').style.display = 'block';
-      document.getElementById('hand-hint').style.display = 'block';
-      setTimeout(() => document.getElementById('hand-hint').style.display = 'none', 3000);
-      
-      isPlaying = true;
-      renderer.domElement.requestPointerLock();
-    };
-
-    // ================= АНИМАЦИЯ =================
-    const clock = new THREE.Clock();
-
-    function animate() {
-      requestAnimationFrame(animate);
-      const dt = Math.min(clock.getDelta(), 0.05);
-
-      if (isPlaying) {
-        // --- 1. Обычная ходьба (WASD) ---
-        const moveVec = new THREE.Vector3();
-        if (keys['KeyW'] || keys['ArrowUp']) moveVec.z -= 1;
-        if (keys['KeyS'] || keys['ArrowDown']) moveVec.z += 1;
-        if (keys['KeyA'] || keys['ArrowLeft']) moveVec.x -= 1;
-        if (keys['KeyD'] || keys['ArrowRight']) moveVec.x += 1;
-        
-        if (moveVec.lengthSq() > 0) {
-          moveVec.normalize().multiplyScalar(BODY_SPEED * dt);
-          moveVec.applyAxisAngle(new THREE.Vector3(0,1,0), yaw);
-          player.pos.add(moveVec);
-        }
-
-        // --- 2. Физика рук и отталкивание ---
-        const updateHandPhysics = (hand, isLeft) => {
-          hand.prevPos.copy(hand.pos);
-
-          // Плавный возврат руки в исходное положение, если она не зажата
-          if ((isLeft && !isLeftGrabbed) || (!isLeft && !isRightGrabbed)) {
-            const basePos = new THREE.Vector3(isLeft ? -0.4 : 0.4, -0.3, -0.8);
-            hand.pos.lerp(basePos, 10 * dt);
-          }
-
-          // Проверка коллизии руки
-          const worldPos = getHandWorldPos(hand.pos);
-          const col = checkHandCollision(worldPos);
-
-          if (col.hit) {
-            // Вычисляем скорость движения руки в мире
-            const prevWorldPos = getHandWorldPos(hand.prevPos);
-            const handVelocity = new THREE.Vector3().subVectors(worldPos, prevWorldPos).divideScalar(dt);
-            
-            // Проекция скорости руки на нормаль поверхности
-            const pushDot = handVelocity.dot(col.normal);
-
-            // Если рука давит на поверхность (отрицательная проекция)
-            if (pushDot < 0) {
-              // Импульс телу (в противоположную сторону)
-              const impulse = col.normal.clone().multiplyScalar(-pushDot * PROPULSION_FORCE * dt);
-              player.vel.add(impulse);
+          if (res.isFinal) {
+            const realWords = extractRealWords(text);
+            if (realWords.length > 0) {
+              finalText += ' ' + realWords.join(' ');
+              totalWords += realWords.length;
+              lastSpeechTs = now;
+              if (speechStartTs === 0) speechStartTs = now;
+            } else if (text) {
+              // Распознано что-то, но это не слова — показали в лог шума
+              noiseLogEl.textContent = '🔇 Отфильтровано (не речь): ' + text;
             }
-
-            // Возвращаем руку в предыдущую позицию (не даем пройти сквозь стену)
-            hand.pos.copy(hand.prevPos);
-          }
-        };
-
-        updateHandPhysics(player.hands.left, true);
-        updateHandPhysics(player.hands.right, false);
-
-        // --- 3. Физика тела ---
-        player.vel.y += GRAVITY * dt;
-        player.vel.multiplyScalar(DRAG);
-        
-        const newBodyPos = player.pos.clone().add(player.vel.clone().multiplyScalar(dt));
-        const bodyCol = checkBodyCollision(newBodyPos);
-        
-        if (bodyCol.hit) {
-          if (bodyCol.normal.y > 0.5) {
-            player.vel.y = Math.max(0, player.vel.y);
-            newBodyPos.y = player.radius;
-            player.grounded = true;
           } else {
-            const vn = player.vel.dot(bodyCol.normal);
-            if (vn < 0) player.vel.sub(bodyCol.normal.clone().multiplyScalar(vn));
+            interim += text + ' ';
           }
+        }
+
+        // Промежуточные результаты тоже проверяем — если там есть реальные слова, речь идёт
+        const interimReal = extractRealWords(interim);
+        if (interimReal.length > 0) {
+          lastSpeechTs = now;
+          if (speechStartTs === 0) speechStartTs = now;
+        }
+
+        transcriptEl.textContent = (finalText + ' ' + interimReal.join(' ')).trim();
+        updateUI();
+      };
+
+      recognition.onerror = (e) => {
+        if (e.error === 'not-allowed') {
+          statusEl.textContent = '❌ Доступ к микрофону запрещён.';
+        } else if (e.error === 'no-speech') {
+          // тишина — не ошибка
         } else {
-          player.grounded = false;
+          statusEl.textContent = '⚠️ Ошибка: ' + e.error;
         }
+      };
 
-        if (newBodyPos.y < player.radius) {
-          newBodyPos.y = player.radius;
-          player.vel.y = 0;
-          player.grounded = true;
+      recognition.onend = () => {
+        if (running) {
+          try { recognition.start(); } catch (e) {}
+        } else {
+          startBtn.disabled = false;
+          startBtn.textContent = 'Старт';
+          statusEl.textContent = '⏹️ Остановлено';
         }
-        player.pos.copy(newBodyPos);
+      };
 
-        // --- 4. Камера и руки (Вид от первого лица) ---
-        camera.position.copy(player.pos);
-        camera.position.y += 0.5;
-        camera.rotation.order = 'YXZ';
-        camera.rotation.y = yaw;
-        camera.rotation.x = pitch;
-
-        // Обновляем меши рук (переводим локальные координаты в мировые)
-        const leftWorld = getHandWorldPos(player.hands.left.pos);
-        player.hands.left.mesh.position.copy(leftWorld);
-        
-        const rightWorld = getHandWorldPos(player.hands.right.pos);
-        player.hands.right.mesh.position.copy(rightWorld);
-
-        // Индикатор скорости
-        const speed = player.vel.length();
-        document.getElementById('speed-indicator').innerText = `Скорость: ${speed.toFixed(1)}`;
+      try {
+        recognition.start();
+      } catch (e) {
+        statusEl.textContent = '⚠️ Не удалось запустить: ' + e.message;
       }
-
-      renderer.render(scene, camera);
     }
 
-    window.addEventListener('resize', () => {
-      camera.aspect = window.innerWidth / window.innerHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(window.innerWidth, window.innerHeight);
-    });
-
-    document.addEventListener('pointerlockchange', () => {
-      if (!document.pointerLockElement && isPlaying) {
-        isPlaying = false;
-        document.getElementById('menu').style.display = 'flex';
-        document.getElementById('hud').style.display = 'none';
-        document.getElementById('crosshair').style.display = 'none';
-        document.getElementById('speed-indicator').style.display = 'none';
+    function stop() {
+      running = false;
+      if (recognition) {
+        try { recognition.stop(); } catch (e) {}
       }
+      startBtn.disabled = false;
+      startBtn.textContent = 'Старт';
+      statusEl.textContent = '⏹️ Остановлено';
+    }
+
+    startBtn.addEventListener('click', () => {
+      if (running) stop(); else start();
     });
 
-    animate();
+    resetBtn.addEventListener('click', () => {
+      totalWords = 0;
+      totalSpeakingTime = 0;
+      streakTime = 0;
+      lastSpeechTs = 0;
+      speechStartTs = 0;
+      finalText = '';
+      transcriptEl.textContent = '';
+      noiseLogEl.textContent = '';
+      updateUI();
+      statusEl.textContent = running ? '🎙️ Говори...' : 'Сброшено';
+    });
+
+    updateUI();
   </script>
 </body>
 </html>
